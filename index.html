@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Critical path calculator</title>
+<style>
+:root{--bg:#f4f4f1;--card:#fff;--ink:#1d1f27;--soft:#5c606d;--line:#d3d4d0;--hot:#c2401c;--calm:#8b93a7}
+@media (prefers-color-scheme:dark){:root{--bg:#14151a;--card:#1e2027;--ink:#eceef4;--soft:#a7acba;--line:#3a3d48;--hot:#ff8a5f;--calm:#6d7690}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px 16px 60px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:1.5rem;margin:0}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px}
+label{font-weight:600}
+textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px}
+textarea{display:block;width:100%;min-height:210px;margin-top:8px;font-family:ui-monospace,monospace}
+button{min-height:42px;cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.soft{color:var(--soft)}
+#length{font-size:2rem;font-weight:700}
+#paths,.hot{color:var(--hot);font-weight:600}
+.wide{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 9px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.bar{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin:6px 0}
+.bar span{overflow-wrap:anywhere}
+.track{position:relative;height:22px;background:var(--bg);border-radius:4px}
+.track i{position:absolute;top:0;bottom:0;min-width:2px;background:var(--calm);border-radius:4px}
+.track i.on{background:var(--hot)}
+</style>
+</head>
+<body>
+<main>
+<header><h1 data-t="title"></h1><button id="lang" type="button"></button></header>
+<section>
+<label for="input" data-t="input"></label>
+<p class="soft" data-t="help"></p>
+<textarea id="input" spellcheck="false"></textarea>
+</section>
+<section aria-live="polite">
+<div id="length"></div><div id="paths"></div><p id="error" class="hot"></p><p id="variance" class="soft"></p>
+</section>
+<section id="out">
+<div id="chart"></div>
+<div class="wide"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+</section>
+</main>
+<script src="cpm.js"></script>
+<script>
+"use strict";
+const T = {
+ en:{title:"Critical path calculator",other:"Français",input:"Your tasks, one per line",help:"Name, duration, tasks before it. For PERT, write three times: optimistic/likely/pessimistic, such as 2/5/14.",
+  length:x=>"Project length: "+x,path:"Critical path: ",variance:x=>"Variance on the critical path: "+x,head:["Task","Duration","ES","EF","LS","LF","Slack"]},
+ fr:{title:"Calculateur de chemin critique",other:"English",input:"Tes tâches, une par ligne",help:"Nom, durée, tâches qui précèdent. Pour PERT, écris trois durées : optimiste/probable/pessimiste, par exemple 2/5/14.",
+  length:x=>"Durée du projet : "+x,path:"Chemin critique : ",variance:x=>"Variance sur le chemin critique : "+x,head:["Tâche","Durée","ES","EF","LS","LF","Marge"]}
+};
+const SAMPLE = "A, 3\nB, 4, A\nC, 2, A\nD, 5, B\nE, 6, C\nF, 2, D E";
+const KEY = "critical-path", $ = id => document.getElementById(id);
+let s = {lang:(navigator.language||"").startsWith("fr")?"fr":"en",text:SAMPLE};
+try { s = {...s,...JSON.parse(localStorage.getItem(KEY))}; } catch (e) {}
+const num = x => String(Math.round(x*100)/100);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
+
+function parse(text) {
+  const spread = new Map();
+  const tasks = text.split("\n").filter(l => l.trim()).map(line => {
+    const [id, time = "", ...rest] = line.split(",").map(x => x.trim());
+    const n = time.split("/").map(x => x.trim() === "" ? NaN : Number(x));
+    let duration = n[0];
+    if (n.length === 3) { const p = CPM.pert(...n); duration = p.mean; spread.set(id, p.variance); }
+    else if (n.length !== 1) duration = NaN;
+    return {id, duration, before: rest.join(" ").split(/\s+/).filter(Boolean)};
+  });
+  return {tasks, spread};
+}
+function draw() {
+  const L = T[s.lang];
+  document.documentElement.lang = s.lang; document.title = L.title;
+  document.querySelectorAll("[data-t]").forEach(n => n.textContent = L[n.dataset.t]);
+  $("lang").textContent = L.other;
+  for (const id of ["length","paths","error","variance"]) $(id).textContent = "";
+  $("out").hidden = true;
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+  if (!s.text.trim()) return;
+  try {
+    const {tasks, spread} = parse(s.text), r = CPM.schedule(tasks);
+    $("length").textContent = L.length(num(r.length));
+    $("paths").replaceChildren(...r.paths.map(p => el("div", L.path + p.join(" → "))));
+    if (spread.size) $("variance").textContent = L.variance(r.paths.map(p => num(p.reduce((v,id) => v + (spread.get(id)||0), 0))).join(" / "));
+    const tr = el("tr"); tr.append(...L.head.map(h => el("th", h))); $("head").replaceChildren(tr);
+    $("body").replaceChildren(...r.tasks.map(t => { const row = el("tr", undefined, t.critical ? "hot" : ""); row.append(el("td", t.id), ...[t.duration,t.es,t.ef,t.ls,t.lf,t.slack].map(v => el("td", num(v)))); return row; }));
+    $("chart").replaceChildren(...r.tasks.map(t => {
+      const row = el("div", undefined, "bar"), track = el("div", undefined, "track"), bar = el("i", undefined, t.critical ? "on" : "");
+      bar.style.left = (r.length ? t.es/r.length*100 : 0) + "%"; bar.style.width = (r.length ? t.duration/r.length*100 : 0) + "%";
+      track.append(bar); row.append(el("span", t.id), track); return row;
+    }));
+    $("out").hidden = false;
+  } catch (e) { $("error").textContent = e.message; }
+}
+$("input").value = s.text;
+$("input").oninput = e => { s.text = e.target.value; draw(); };
+$("lang").onclick = () => { s.lang = s.lang === "en" ? "fr" : "en"; draw(); };
+draw();
+</script>
+</body>
+</html>
