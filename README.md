@@ -1,5 +1,8 @@
 # Critical path calculator
 
+[![tests](https://github.com/MOS92400/critical-path/actions/workflows/tests.yml/badge.svg)](https://github.com/MOS92400/critical-path/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Type your project tasks and get the project length, the critical path and the slack of each task. It runs in the browser, in English or French.
 
 Try it: https://mos92400.github.io/critical-path/
@@ -37,3 +40,14 @@ With Node.js 20 or later, run `node --test`.
 ## License
 
 MIT, see `LICENSE`.
+
+## About this project
+
+Part of a set of open projects covering one university subject each, listed at
+[subjects explained](https://github.com/MOS92400/subjects-explained). Field: Project management.
+
+**Keywords:** project management, critical path method, CPM, PERT, float, slack, Gantt, scheduling, network diagram.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
